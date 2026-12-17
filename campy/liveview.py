@@ -34,14 +34,16 @@ What it draws on each camera's frame
   and thick lines, one colour per identity. Its label: the identity, and how
   many cameras it was triangulated from when not all, above the animal, or a line up or down where another's label (or the
   tile's name line, or its frames a second) is there: none covers another.
-- 2D: what the model found in this camera: open circles and thin lines, in
-  the colour of the identity campy-live matched them to, white when it
-  matched them to none.
+- 2D: what the model found in this camera: crosses and thin lines, in a
+  paler shade of the colour of the identity campy-live matched them to,
+  white when it matched them to none, so that they are not taken for the
+  3D's dots. While they are shown, a key at the right of the tile's foot
+  says which is which.
 - A line from each matched detection's centre to its identity's projected
   centre.
 - At the foot of the image, the identities whose 3D lands nowhere on it.
-When campy-live matched an animal right, its open circles sit on its dots. A
-long line, or a mouse whose open circles are one colour and whose dots
+When campy-live matched an animal right, its crosses sit on its dots. A
+long line, or a mouse whose crosses are one colour and whose dots
 another, is a wrong match.
 
 The 3D view
@@ -57,7 +59,9 @@ back (as LUC3D, r is the reprojections).
 The calibration's world is often its first camera's, and knows nothing of the
 floor: up is at first away from where the cameras look, then the plane the
 animals' middles move in (--up x,y,z sets it), and the floor is under their
-lowest well triangulated nodes. It draws in about 1 ms (the grid and cameras
+lowest well triangulated nodes. With a cage (k, or campy-cage's from the box's
+grid), its floor is the floor instead: up is its normal (unless --up), and the
+grid is on it, along its sides. It draws in about 1 ms (the grid and cameras
 are drawn again only when the view of them moves).
 
 On its floor, each identity's trail: where its middle went over the last
@@ -156,9 +160,12 @@ told):
   the strip, the rest the dashes (2 of the 3 mice above 20 px most of the
   time); reading the rings' slots 0.4 ms, 20 times a second.
 
-Buttons in the panel turn the predictions (the 2D), the reprojections (the
-3D) and the lines on or off, as do the keys p (or d), r (LUC3D's) and l, the 3D view, as
-does \\ (--no-3d: off at first), and its trails and occupancy, as do t and o.
+Buttons in the panel turn the predictions (the 2D; off at first when there
+is 3D to show, on without a calibration; --predictions: on), the
+reprojections (the 3D) and the lines on or off, as do
+the keys p (or d), r (LUC3D's) and l, the 3D view, as does \\ (--no-3d: off at
+first), and its trails and occupancy, as do t and o. The lines join each
+prediction to its reprojection, so they show only with both on.
 
 Every camera (the grid) or one alone (single view), with LUC3D's keys: v one
 camera alone, the one last picked (clicked, or the last shown alone; an
@@ -180,6 +187,31 @@ Other keys, in its window: z the window to the view's size (no black
 margins); space pause (the keys, buttons and the 3D view's mouse still work
 on the paused view); s save the view as a PNG (into --png, or the current
 folder); q or Esc quit (Qt's window asks first: "Close the viewer?").
+
+Audio (u)
+---------
+u (or the panel's Audio checkbox, or --audio at first; off by default)
+shows the recording's audio as it is written, in a section of its own: in
+Qt's window a strip under the cameras, as wide as they are, in OpenCV's at
+the foot of the panel. When the config has an avisoft: section, campy-session
+starts Avisoft RECORDER USGH with the cameras, which writes each
+microphone's samples into <recording>/audio/ch1, ch2, ... (campy/avisoft.py).
+For each channel the section shows its level (RMS over the last 0.1 s in
+dBFS, the peak of the last 2 s, CLIP in red after a sample at full scale)
+and a spectrogram of the last --audio-seconds (5) from 20 to 125 kHz
+(--audio-khz), where mice's ultrasonic calls are. The recording's folder is
+the one the cameras' feeds say (as for the bookmarks), or --audio-folder. A
+thread of its own reads the audio as it is recorded and draws the section
+(campy/liveaudio.py says how), so the cameras' view does not wait for it.
+RECORDER lets no program read its .wav files while it writes them, so this
+needs its ring buffer on (avisoft.ring: true): the section then reads
+<recording>/audio/ring.wav, about 40-90 ms behind the sound (Dell Pro Tower
+Plus, 14 December 2026). The section says why when there is nothing to show
+(no recording yet, no audio in it, no ring buffer or .wav file yet, a file
+that cannot be read or has stopped growing). Its time is in the summary
+(audio_look_ms; audio_ring: the looks that found new samples, skipped any,
+or were refused the file; audio_list_ms: each listing of the folder; in
+Qt's window audio_show_ms).
 
 Bookmarks
 ---------
@@ -218,7 +250,7 @@ from datetime import datetime
 import numpy as np
 import cv2
 
-from campy import clock, cpus, livefeed, livehealth, liveresults, strictjson
+from campy import clock, cpus, liveaudio, livefeed, livehealth, liveresults, strictjson
 from campy.bookmarks import BOOKMARKS, RECENT, Bookmarks, Existing, MarkText # moved there: campy-session's panel writes them too
 
 TITLE = "campy-live view"
@@ -246,9 +278,10 @@ CAGE_PAN_PX = 4 # while drawing, a press that moves this far (screen px) before 
 CAGE_EVERY_S = 1.0 # the cage file is looked at again this often
 KEYS = ("Keys: v one camera, g all (grid), arrows the previous or next camera, 1-{} that camera; wheel or + and - "
 	"zoom a camera (drag: move it), 0 the whole frame, shift 0 one pixel for one; p (or d) predictions, r reprojections (as LUC3D), "
-	"l lines{}; k draw the cage; c campy-live on the fast CPUs or not; z window to the view; m bookmark (Shift+1-9: event 1-9); space pause, s save, q quit (asks first)")
+	"l lines{}; u audio; k draw the cage; c campy-live on the fast CPUs or not; z window to the view; m bookmark (Shift+1-9: event 1-9); space pause, s save, q quit (asks first)")
 SHIFT = 4 # cv2's subpixel bits
-RADIUS_2D, RADIUS_3D = 4, 2 # px: a detection's open circles, a 3D node's dot
+RADIUS_2D, RADIUS_3D = 4, 2 # px: half a detection's cross, a 3D node's dot
+PALE = 0.55 # the predictions' colours: their identity's, this far toward white (Pale)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 LINE = 20 # px between the panel's lines
 PAD = 8
@@ -277,6 +310,11 @@ def Color(identity):
 def Dimmed(color):
 	# An identity's colour, for 3D not to trust: toward a dark gray
 	return tuple(int(0.4 * v + 45) for v in color)
+
+
+def Pale(color):
+	# An identity's colour for its predictions (the 2D): toward white, so that they are not taken for its 3D
+	return tuple(int(v + PALE * (255 - v)) for v in color)
 
 
 def Bad(row, bad_px):
@@ -380,10 +418,10 @@ def Centre(px):
 	return px[ok].mean(0) if ok.any() else None
 
 
-def DrawSkeleton(img, px, scale, edges, color, radius, thickness, filled, dashed=False, origin=(0, 0)):
+def DrawSkeleton(img, px, scale, edges, color, radius, thickness, filled, dashed=False, origin=(0, 0), cross=False):
 	"""
 	An animal's nodes (N, 2, pixels of the frame) and edges (dashed: not to trust), on img (a tile of the frame
-	at scale, from origin).
+	at scale, from origin). Each node a dot (filled), a circle, or a cross radius px each way from it (cross).
 	"""
 	ok, pts = Points(px, scale, origin)
 	lines = [(a, b) for a, b in (edges or ()) if a < len(ok) and b < len(ok) and ok[a] and ok[b]]
@@ -395,10 +433,40 @@ def DrawSkeleton(img, px, scale, edges, color, radius, thickness, filled, dashed
 		for a, b in (() if dashed else lines):
 			cv2.line(img, pts[a], pts[b], col, thickness + extra, cv2.LINE_AA, SHIFT)
 		for i in nodes:
-			if filled:
+			if cross:
+				x, y = pts[i]
+				d = radius << SHIFT
+				cv2.line(img, (x - d, y - d), (x + d, y + d), col, thickness + extra, cv2.LINE_AA, SHIFT)
+				cv2.line(img, (x - d, y + d), (x + d, y - d), col, thickness + extra, cv2.LINE_AA, SHIFT)
+			elif filled:
 				cv2.circle(img, pts[i], (radius + extra // 2) << SHIFT, col, -1, cv2.LINE_AA, SHIFT)
 			else:
 				cv2.circle(img, pts[i], radius << SHIFT, col, thickness + extra, cv2.LINE_AA, SHIFT)
+
+
+def Legend(img, with3d, words=None):
+	"""
+	The key to a tile's drawing, at the right of its foot, while the predictions
+	are shown: a cross for the 2D (p), and with the 3D a dot for the
+	reprojections (r). Returns its box: x0, y0, x1, y1.
+	"""
+	parts = [("cross", "2D (p)")] + ([("dot", "3D reprojected (r)")] if with3d else [])
+	size, mark, gap = 0.45, 14, 12 # the text's size; px before each text (its mark), between the parts
+	widths = [TextSize(text, size, words)[0][0] for _, text in parts]
+	x1, y = img.shape[1] - PAD, img.shape[0] - PAD
+	x = x1 - sum(widths) - mark * len(parts) - gap * (len(parts) - 1)
+	box = (x - 5, y - 15, x1 + 4, y + 5)
+	cv2.rectangle(img, box[:2], box[2:], BOX, -1)
+	for (kind, text), width in zip(parts, widths):
+		cx, cy = x + 5, y - 5
+		if kind == "cross":
+			cv2.line(img, (cx - 4, cy - 4), (cx + 4, cy + 4), Pale(TEXT), 1, cv2.LINE_AA)
+			cv2.line(img, (cx - 4, cy + 4), (cx + 4, cy - 4), Pale(TEXT), 1, cv2.LINE_AA)
+		else:
+			cv2.circle(img, (cx, cy), 3, TEXT, -1, cv2.LINE_AA)
+		Text(img, text, (x + mark, y), TEXT, size, box=False, words=words)
+		x += mark + width + gap
+	return box
 
 
 def Text(img, text, at, color=TEXT, size=0.5, box=True, words=None):
@@ -563,10 +631,10 @@ def DrawCamera(img, scale, row, c, camera=None, edges=None, show2d=True, show3d=
 		for a, X in enumerate(np.asarray(row["points3d"], float)):
 			if np.isfinite(X).all(-1).any():
 				projected[a] = Project(camera, X)
-	if show2d: # under the 3D
+	if show2d: # under the 3D: crosses and thin lines, paler than the 3D's colours
 		for i in found:
-			DrawSkeleton(img, kp[i], scale, edges, Color(owner[i]) if i in owner else UNMATCHED, radius=RADIUS_2D,
-				thickness=1, filled=False, origin=origin)
+			DrawSkeleton(img, kp[i], scale, edges, Pale(Color(owner[i])) if i in owner else UNMATCHED,
+				radius=RADIUS_2D, thickness=1, filled=False, origin=origin, cross=True)
 	offsets = {}
 	for a, px in projected.items():
 		i = int(members[a])
@@ -610,6 +678,8 @@ def DrawCamera(img, scale, row, c, camera=None, edges=None, show2d=True, show3d=
 			# The window's fonts are not OpenCV's: there, each after the one before
 			Text(img, text, (x if k == 0 or words is None else None, img.shape[0] - PAD), Color(a), 0.45, words=words)
 			x += cv2.getTextSize(text, FONT, 0.45, 1)[0][0] + 10
+	if show2d: # which marks are the 2D, and which the 3D
+		Legend(img, show3d and camera is not None, words)
 	return offsets
 
 
@@ -831,6 +901,10 @@ TRAIL_BANDS = 8 # a trail's ages, each drawn in one shade, from its identity's c
 TRAIL_GAP_S = 1.0 # an animal not well triangulated for this long: its trail breaks
 HEAT = (225, 225, 225) # the occupancy's most visited cells (BGR); the least, near BACKDROP
 HEAT_EVERY_S = 1.0 # the occupancy drawn again this often (in the background, drawn once for each)
+PLACE_MM = 10.0 # Places: the animals' middles, by the cube this wide (mm) each is in
+PLACES = 20000 # Places: cubes kept at most (mice in a 25 x 46 cm box went through 2,000-2,900 in 5-11 minutes)
+PLACE_MOST = 30 # Places.Floor: a cube counts as at most this many middles (1 s of one mouse at 30 a second)
+FLOOR_SPREAD_MM = 70.0 # Places.Floor: levelled once the middle half of the places spans this much (mm) its narrower way
 
 
 class Trail:
@@ -850,6 +924,107 @@ class Trail:
 	def Since(self, t):
 		i = int(np.searchsorted(self.T[:self.n], t))
 		return self.T[i:self.n], self.X[i:self.n]
+
+
+def Quantile(x, w, q):
+	# The q-th quantile (0 to 1) of the values x, each counting as its weight w
+	order = np.argsort(x)
+	c = np.cumsum(w[order])
+	return float(np.interp(q * c[-1], c, x[order]))
+
+
+class Places:
+	"""
+	Where the animals' middles have been, since it began: in cubes cube
+	wide (mm), each with its middles' sum, how many, and when one was last
+	there (the how-manieth middle added; most cubes at most: once that many,
+	middles in another cube are not kept). Floor gives the plane they walk
+	on, from them.
+	"""
+
+	def __init__(self, cube=PLACE_MM, most=PLACES):
+		self.cube = float(cube)
+		self.index = {} # a cube (i, j, k): its row in sum, count and last
+		self.sum = np.zeros((most, 3))
+		self.count = np.zeros(most)
+		self.last = np.zeros(most)
+		self.added = 0
+
+	def __len__(self):
+		return len(self.index)
+
+	def Add(self, X):
+		self.added += 1
+		key = tuple(np.floor(np.asarray(X, float) / self.cube).astype(np.int64).tolist())
+		i = self.index.get(key)
+		if i is None:
+			if len(self.index) == len(self.count):
+				return
+			i = self.index[key] = len(self.index)
+		self.sum[i] += X
+		self.count[i] += 1
+		self.last[i] = self.added
+
+	def Floor(self, reach, up):
+		"""
+		The plane the animals walk on, from where they went (not how long
+		they stayed: each cube counts as at most PLACE_MOST middles, so a
+		pile asleep in a corner, or a mouse there for minutes, doesn't outweigh
+		the floor they crossed). Its normal (on up's side), or None while they
+		haven't gone about a wide enough patch of a plane: a pile, a line along
+		a wall. Cubes farther than reach from the rest (false 3D, outside the
+		cage) are left out; then the plane is fitted to the cubes, again
+		without those far off it (rearing, climbing: more than 3 times as far
+		as most, and a cube), 4 times. It starts from every cube, and from the
+		third last visited: the one with more cubes within 1.5 cubes of it is
+		the floor, so cubes from early on that weren't the floor (a mouse
+		carried in, held above it) stop tilting it once the mice have gone
+		about without them. The middle half of its cubes (each counting as
+		in the fit) must span at least FLOOR_SPREAD_MM its narrower way along
+		it (a patch about twice that wide, covered evenly), and its cubes
+		spread less than half as much off it as that way (SDs). Not their SD
+		along it: a mouse carried in leaves a thin line of cubes, each passed
+		quickly, far from the rest, which gives that alone, and the plane
+		through it and a mouse sitting on the floor stands on end (77
+		degrees off, on the Dell Pro Tower Plus).
+		"""
+		n = len(self.index)
+		if n < 100:
+			return None
+		P = self.sum[:n] / self.count[:n, None]
+		w = np.minimum(self.count[:n], PLACE_MOST)
+		last = self.last[:n]
+		near = np.linalg.norm(P - np.median(P, 0), axis=1) < reach
+		P, w, last = P[near], w[near], last[near]
+		def Fit(keep):
+			# The plane of the cubes kept: their middle, its spreads (variances, smallest first) and directions,
+			# and each cube's distance off it from where most of them are
+			m = np.average(P[keep], axis=0, weights=w[keep])
+			D = P[keep] - m
+			e, v = np.linalg.eigh((D * w[keep, None]).T @ D / w[keep].sum())
+			d = (P - m) @ v[:, 0]
+			return e, v, np.abs(d - np.median(d[keep]))
+		fits = []
+		starts = [np.ones(len(P), bool)]
+		if len(P) >= 300:
+			starts.append(last >= np.sort(last)[-(len(P) // 3)])
+		for keep in starts:
+			for _ in range(4):
+				if keep.sum() < 100:
+					break
+				e, v, off = Fit(keep)
+				keep = off < max(3 * 1.4826 * np.median(off[keep]), self.cube)
+			if keep.sum() >= 100:
+				e, v, off = Fit(keep)
+				fits.append((w[off < 1.5 * self.cube].sum(), e, v, keep))
+		if not fits:
+			return None
+		_, e, v, keep = max(fits, key=lambda fit: fit[0])
+		along = P[keep] @ v[:, 1:] # along the plane, its narrower way and its wider
+		middle = min(Quantile(a, w[keep], 0.75) - Quantile(a, w[keep], 0.25) for a in along.T)
+		if not (e[0] < 0.25 * e[1] and middle >= FLOOR_SPREAD_MM):
+			return None
+		return v[:, 0] * (1 if v[:, 0] @ up >= 0 else -1)
 
 
 class Occupancy:
@@ -1141,9 +1316,14 @@ class Scene:
 	Up is at first away from where the cameras look (Up), or --up, and the
 	cage's middle is what they look at (Aim). Learn (each row taken) then
 	levels the floor with where the animals go: up is the normal of the
-	plane their middles move in (unless --up), the floor is under their
-	lowest nodes, and the cage is where their middles went; only well
-	triangulated ones count (2 cameras or more, reprojected within GOOD_PX).
+	plane their middles move in (unless --up), from where they have been
+	since it began (Places: once they have gone about a patch wide enough,
+	not a pile or a line), the floor is under their lowest nodes, and the
+	cage is where their middles went lately; only well triangulated ones
+	count (2 cameras or more, reprojected within GOOD_PX).
+	A cage (SetCage: drawn with k, or campy-cage's from the box's grid) comes
+	ahead of the animals: up is its floor's normal (unless --up), the floor
+	and the cage's middle are its floor's, and the grid runs along its sides.
 
 	Learn also keeps each identity's trail (its middle over the last
 	trail_seconds) and the occupancy (Occupancy: where the middles have been
@@ -1175,8 +1355,11 @@ class Scene:
 		self.extent = 0.45 * self.reach # how far the cage goes from its middle, along the floor
 		self.nodes = deque(maxlen=3000) # well triangulated nodes
 		self.middles = deque(maxlen=1000) # well triangulated animals' middles
+		self.places = Places() # where they have been, since it began: what levels the floor
 		self.taken = 0
 		self.cache = (None, None, None)
+		self.cageFloor = None # the pose3d.Cage the floor stands on (SetCage), ahead of the animals
+		self.along = None # with it, its floor's first side: the grid runs along its sides
 		self.Level(self.camerasUp)
 		self.Reset()
 		self.trailSeconds = float(trail_seconds)
@@ -1195,16 +1378,64 @@ class Scene:
 
 	def Basis(self, up):
 		# The floor's directions under up: e1 toward the cameras' side, e2 = up x e1 (e1, e2, up:
-		# right-handed, as the calibration's world)
+		# right-handed, as the calibration's world). With a cage, along its sides: e1 the one nearest the
+		# cameras' side
 		side = self.side - (self.side @ up) * up
 		if np.linalg.norm(side) < 1e-6 * self.reach:
 			side = np.cross(up, [1.0, 0, 0]) if abs(up[0]) < 0.9 else np.cross(up, [0, 1.0, 0])
+		if self.along is not None:
+			a = self.along - (self.along @ up) * up
+			if np.linalg.norm(a) > 1e-6:
+				a = Unit(a)
+				b = np.cross(up, a)
+				side = max((a, b, -a, -b), key=lambda d: float(d @ side))
 		e1 = Unit(side)
 		return e1, np.cross(up, e1)
 
 	def Level(self, up):
 		self.up = Unit(up)
 		self.e1, self.e2 = self.Basis(self.up)
+
+	def Place(self, up, floor, home, extent):
+		# The floor levelled again: up, its height above the target along up, the cage's middle and how far it
+		# goes; the view on it again (or moved with the floor, once the mouse has moved it), the occupancy's cells
+		# moved to the new floor
+		before = self.Ground()
+		self.floor, self.home, self.extent = floor, home, extent
+		self.Level(up)
+		if not self.touched:
+			self.Reset()
+		else:
+			self.centre = self.centre + self.Ground() - before # the view moves with the floor
+		self.occupancy.Rebase(self.FloorBasis())
+		self.heatStamp += 1
+		self.cache = (None, None, None) # the grid drawn again: it may have turned about up alone
+
+	def SetCage(self, cage):
+		"""
+		The cage (a pose3d.Cage, or None): drawn, and its floor the floor,
+		ahead of the animals (the owner's ask, 10 December 2026: the grid
+		was level with the animals, the cage tilted across it). Up is its
+		floor's normal, towards its top, unless --up said it; the floor is
+		its floor (with --up, at its corners' middle); the grid's middle is
+		its floor's middle, the grid runs along its sides, and the view
+		shows it. Learn then levels nothing (it keeps the trails and the
+		occupancy); without a cage, it levels with the animals again.
+		"""
+		self.cage = cage.Edges() if cage is not None else None
+		self.cageFloor = cage
+		if cage is None:
+			if self.along is not None:
+				self.along = None
+				self.Place(self.up, self.floor, self.home, self.extent) # the grid as the cameras' side has it
+			return
+		up = self.camerasUp if self.fixedUp else Unit(cage.up)
+		self.along = cage.corners[1] - cage.corners[0]
+		e = np.stack(self.Basis(up))
+		home = cage.origin
+		floor = float((home - self.target) @ up)
+		extent = float(np.abs((cage.corners - home) @ e.T).max())
+		self.Place(up, floor, home, extent)
 
 	def Reset(self):
 		# From the cameras' side, 50 degrees up, everything in view: the cage (extent around its middle, 0.15
@@ -1309,6 +1540,7 @@ class Scene:
 			if good[a].sum() >= max(3, good.shape[1] // 2):
 				middle = X[a][good[a]].mean(0)
 				self.middles.append(middle)
+				self.places.Add(middle)
 				if self.trailSeconds > 0:
 					if a not in self.trails: # 30 a second, and room to spare
 						self.trails[a] = Trail(int(self.trailSeconds * 45) + 64)
@@ -1317,19 +1549,15 @@ class Scene:
 		if self.heatAt is None or t - self.heatAt >= HEAT_EVERY_S:
 			self.heatStamp, self.heatAt = self.heatStamp + 1, t
 		self.taken += 1
-		if self.taken % 15 != 1 or len(self.nodes) < 100:
+		if self.cageFloor is not None or self.taken % 15 != 1 or len(self.nodes) < 100: # a cage: its floor is the floor
 			return
 		def Near(P): # without what is far from the rest (detections outside the cage)
 			P = np.array(P)
 			return P[np.linalg.norm(P - np.median(P, 0), axis=1) < self.reach]
 		up = self.up
-		middles = Near(self.middles) if len(self.middles) >= 150 and not self.fixedUp else np.zeros((0, 3))
-		if len(middles) >= 100:
-			w, v = np.linalg.eigh(np.cov(middles.T))
-			if w[0] < 0.25 * w[1] and np.sqrt(w[1]) > 0.1 * self.reach: # they went about, on a plane: the floor
-				normal = v[:, 0] * np.sign(v[:, 0] @ self.camerasUp)
-				if normal @ self.up < np.cos(np.radians(2)):
-					up = normal
+		normal = None if self.fixedUp else self.places.Floor(self.reach, self.camerasUp)
+		if normal is not None and normal @ self.up < np.cos(np.radians(2)): # they went about, on a plane: the floor
+			up = normal
 		step = self.spacing / 10
 		floor = float(np.round(np.percentile((Near(self.nodes) - self.target) @ up, 2) / step) * step)
 		home, extent = self.home, self.extent
@@ -1343,16 +1571,7 @@ class Scene:
 			extent = float(np.round(max(0.15 * self.reach, (hi - lo).max() / 2 + 0.1 * self.reach) / step) * step)
 		if floor == self.floor and up is self.up and home is self.home and extent == self.extent:
 			return
-		before = self.Ground()
-		self.floor, self.home, self.extent = floor, home, extent
-		if up is not self.up:
-			self.Level(up)
-		if not self.touched:
-			self.Reset()
-		else:
-			self.centre = self.centre + self.Ground() - before # the view moves with the floor
-		self.occupancy.Rebase(self.FloorBasis())
-		self.heatStamp += 1
+		self.Place(up, floor, home, extent)
 
 	def Lines(self, img, view, segments, color, thickness=1):
 		# World segments (N, 2, 3) on img: cut where they go behind the virtual camera, then at its edges
@@ -1648,7 +1867,8 @@ class Viewer:
 		self.cells = [] # where each camera's tile is: (camera, y, x, height, width)
 		self.origin = (0, 0) # where the view is in its window's image (centred), y, x
 		self.count = 0 # results shown
-		self.show2d = self.show3d = self.lines = True
+		self.predictions = True if args.predictions else None # show2d as chosen (--predictions, p, d); None: not yet
+		self.show3d = self.lines = True
 		self.zooms = {} # each camera's Zoom, by feed index
 		self.frameShapes = {} # each camera's frames' (height, width), as last drawn
 		self.panned = False # a camera's zoom changed since it was drawn
@@ -1712,6 +1932,12 @@ class Viewer:
 		self.names = None # the check's result (cagegrid.Identity), once done
 		self.namesFor = None # the readers it was started for: once per recording
 		self.namesTried = 0.0 # when it last looked for every camera's first frame
+		# The audio section (u): its thread runs only while it is shown
+		self.audio = None # liveaudio.Section, once shown
+		self.showAudio = False
+		self.audioShowMs = deque(maxlen=KEPT) # the window's showing of its picture (Qt's), not in drawMs
+		if args.audio:
+			self.ToggleAudio()
 
 	# -- the shared memory
 
@@ -1826,6 +2052,18 @@ class Viewer:
 			"stopped: campy-acquire records on without it, and does not open it again).".format(name,
 			" at its frame {:,}".format(n) if n > 0 else "")
 
+	@property
+	def show2d(self):
+		# Each camera's 2D (the predictions) drawn: as --predictions, p or d chose; else hidden under the 3D, and
+		# shown when campy-live's results have no 3D (no calibration, or one the view could not read)
+		if self.predictions is not None:
+			return self.predictions
+		return bool(self.description) and not self.calibration
+
+	@show2d.setter
+	def show2d(self, on):
+		self.predictions = bool(on)
+
 	def Describe(self, d):
 		# What campy-live said about its results: its cameras' rings, the skeleton, the calibration
 		self.description = d
@@ -1895,7 +2133,7 @@ class Viewer:
 		if grid != self.cageGrid:
 			self.cageGrid, self.names, self.namesFor = grid, None, None # checked again with this grid
 		if self.scene is not None:
-			self.scene.cage = self.cage.Edges() if self.cage is not None else None
+			self.scene.SetCage(self.cage) # drawn in 3D, and its floor the 3D view's
 			self.moved = True
 		self.panned = True # drawn again, paused too
 
@@ -2213,6 +2451,8 @@ class Viewer:
 
 	def Close(self):
 		self.FinishCage("the view closed")
+		if self.audio is not None:
+			self.audio.Stop()
 		for r in self.readers or ():
 			r.Close()
 		if self.results is not None:
@@ -2779,6 +3019,7 @@ class Viewer:
 			buttons.append(("3D view (\\)", ord("\\"), self.showScene))
 			buttons += [("Trails (t)", ord("t"), self.trails), ("Occupancy (o)", ord("o"), self.occupancy),
 				("Draw the cage (k)", ord("k"), self.drawing is not None)]
+		buttons.append(("Audio (u)", ord("u"), self.showAudio))
 		fast = self.CpusOn()
 		if fast is not None:
 			buttons.append(("Fast CPUs (c)", ord("c"), fast))
@@ -2818,6 +3059,15 @@ class Viewer:
 			panel[y - 14:y - 14 + strips.shape[0], PAD:PAD + strips.shape[1]] = strips
 			y += strips.shape[0] + 4
 		took = time.perf_counter() - start
+		if self.showAudio and self.audio is not None:
+			# The audio section at the panel's foot, as its thread last drew it (asked at the panel's width)
+			self.audio.Want(w, self.audio.Height())
+			picture = self.audio.Picture()
+			if picture is not None:
+				ph, pw = min(picture.shape[0], h), min(picture.shape[1], w)
+				panel[h - ph:h, :pw] = picture[:ph, :pw]
+				h -= ph
+				panel = panel[:h]
 		self.Lines(panel, self.PanelText(row), y)
 		return took
 
@@ -3025,7 +3275,7 @@ class Viewer:
 			lines.append(("c: " + self.cpusSaid, WARN if "Could not" in self.cpusSaid or "No CPUs" in self.cpusSaid
 				else DIM))
 		if row is not None:
-			lines.append(("Reprojections (dots): the 3D, projected. Predictions (open circles): this camera's 2D "
+			lines.append(("Reprojections (dots): the 3D, projected. Predictions (pale crosses): this camera's 2D "
 				"(white: matched to no animal). Line: from the 2D to the 3D. Label: #identity, and px between them.", DIM))
 		if self.tracking is not None:
 			lines.append(("Strip: each identity's last {:.0f} s. Height: the cameras it was triangulated from; green: "
@@ -3039,6 +3289,26 @@ class Viewer:
 			if self.scene is not None else ""),
 			DIM))
 		return lines
+
+	# -- the audio section (the u key)
+
+	def AudioFolder(self):
+		# The recording's audio folder: --audio-folder, or <recording>/audio as the cameras' feeds say it; None
+		if self.args.audio_folder:
+			return self.args.audio_folder
+		return os.path.join(self.recording, liveaudio.FOLDER) if self.recording else None
+
+	def ToggleAudio(self):
+		self.showAudio = not self.showAudio
+		if self.showAudio:
+			if self.audio is None:
+				low, high = self.args.audio_khz
+				self.audio = liveaudio.Section(self.AudioFolder, self.args.audio_seconds, (low, high),
+					self.args.audio_range_db)
+			self.audio.Start()
+		elif self.audio is not None:
+			self.audio.Stop()
+		self.panned = True # drawn again (paused)
 
 	# -- campy-live's and campy-acquire's CPUs (the c key)
 
@@ -3134,6 +3404,8 @@ class Viewer:
 			self.moved = True
 		elif key == ord("c"):
 			self.ToggleCpus()
+		elif key == ord("u"):
+			self.ToggleAudio()
 		elif key == ord("k"):
 			self.StartCage()
 		return True
@@ -3221,6 +3493,14 @@ class Viewer:
 			"draw_health_ms": {"p50": P(self.healthMs, 50), "p99": P(self.healthMs, 99)},
 			"camera_trails_ms": {"p50": P(self.cameraTrailMs, 50), "p99": P(self.cameraTrailMs, 99)},
 			"rig_read_ms": {"p50": P(self.rigMs, 50), "p99": P(self.rigMs, 99)},
+			**({"audio_look_ms": {"p50": P(self.audio.lookMs, 50), "p99": P(self.audio.lookMs, 99),
+				"looks": len(self.audio.lookMs)}} if self.audio is not None else {}),
+			**({"audio_list_ms": {"p50": P(self.audio.listMs, 50), "p99": P(self.audio.listMs, 99),
+				"max": max(self.audio.listMs)}} if self.audio is not None and self.audio.listMs else {}),
+			**({"audio_ring": {"moves": self.audio.lastRing.moves, "skipped": self.audio.lastRing.skipped,
+				"refused": self.audio.refused}} if self.audio is not None and self.audio.lastRing is not None else {}),
+			**({"audio_show_ms": {"p50": P(self.audioShowMs, 50), "p99": P(self.audioShowMs, 99)}}
+				if self.audioShowMs else {}),
 			**({"qt_panel_ms": {"p50": P(self.panelMs, 50), "p99": P(self.panelMs, 99)}} if self.panelMs else {}),
 			**self.HealthSummary(),
 			"text_over_ms": {"p50": P(self.wordsMs, 50), "p99": P(self.wordsMs, 99)},
@@ -3439,6 +3719,16 @@ def Direction(text):
 	return v
 
 
+def Band(text):
+	try:
+		low, high = (float(x) for x in text.split(","))
+	except ValueError:
+		low = high = -1.0
+	if not 0 <= low < high:
+		raise argparse.ArgumentTypeError("give it as low,high in kHz, e.g. 20,125")
+	return low, high
+
+
 def ParseArgs(argv=None):
 	p = argparse.ArgumentParser(prog="campy-live-view", description="The cameras' live frames with campy-live's "
 		"results drawn on them (python -m pydoc campy.liveview says what it draws).",
@@ -3453,6 +3743,9 @@ def ParseArgs(argv=None):
 	p.add_argument("--size", type=Size, default=(1800, 960), help="The view's largest width x height, px.")
 	p.add_argument("--scale", type=float, default=0, help="Each frame's scale in the view (0: to fit --size).")
 	p.add_argument("--no-3d", action="store_true", help="Start without the 3D view (\\ shows it).")
+	p.add_argument("--predictions", action="store_true", help="Start with each camera's predictions drawn (p or d): "
+		"its 2D points, pale crosses under the reprojections. Without it they start hidden when there is 3D to show, "
+		"and shown without a calibration (2D only).")
 	p.add_argument("--gui", default="auto", choices=["auto", "qt", "opencv"], help="The window: Qt's (PyQt5), or "
 		"OpenCV's; auto: Qt's when PyQt5 is there.")
 	p.add_argument("--trail-seconds", type=float, default=60, help="The 3D view's trails: each identity's path over "
@@ -3466,7 +3759,8 @@ def ParseArgs(argv=None):
 	p.add_argument("--heat-minutes", type=float, default=0, help="The occupancy: where the animals went over the last "
 		"this many minutes (0: since campy-live's results began).")
 	p.add_argument("--up", type=Direction, default=None, help="The world's up in the calibration, as x,y,z "
-		"(default: away from where the cameras look, when they look down).")
+		"(default: the cage floor's normal, with a cage; else away from where the cameras look, when they look down, "
+		"then the plane the animals move on).")
 	p.add_argument("--bad-px", type=float, default=livehealth.BAD_PX, help="An identity whose reprojection error "
 		"(campy-live's, mean over the nodes; its median over the last 0.5 s, not to flicker) is above this is drawn "
 		"dimmed and dashed, its label red (0: never).")
@@ -3484,6 +3778,16 @@ def ParseArgs(argv=None):
 	p.add_argument("--priority", default="low", choices=["low", "normal"], help="low: below campy-acquire and "
 		"campy-live.")
 	p.add_argument("--poll-ms", type=float, default=2, help="How often to look for a result.")
+	p.add_argument("--audio", action="store_true", help="Start with the audio section shown (u): each microphone's "
+		"level and spectrogram, from the .wav files Avisoft RECORDER USGH writes into the recording's audio folder.")
+	p.add_argument("--audio-folder", default="", help="The audio section's folder of .wav files (default: "
+		"<recording>/audio, the recording's folder as the cameras' feeds say it).")
+	p.add_argument("--audio-seconds", type=float, default=liveaudio.SECONDS, help="The audio section's spectrogram: "
+		"the last this many seconds.")
+	p.add_argument("--audio-khz", type=Band, default=liveaudio.BAND_KHZ, help="The spectrogram's band, low,high in "
+		"kHz (mice's ultrasonic calls: 30-110 kHz; the high end at most the file's Nyquist, 125 kHz at 250 kHz).")
+	p.add_argument("--audio-range-db", type=float, default=liveaudio.RANGE_DB, help="The spectrogram's colours: black "
+		"at each channel's floor, white this many dB above it.")
 	p.add_argument("--bookmarks", default="campy-live-view_bookmarks.csv", help="The bookmarks' file (m) when the "
 		"cameras' feeds do not say the recording's folder (campy-acquire from before this campy); else bookmarks.csv "
 		"there.")

@@ -5,7 +5,7 @@ test_liveview.py checks what that draws); these check that the window shows
 it at its own size, and passes it the keys, the buttons and the mouse.
 """
 
-import json, os, subprocess, sys, types
+import json, os, subprocess, sys, time, types
 
 import numpy as np
 import pytest
@@ -99,6 +99,21 @@ def colours(image):
 	return [int(like(image, liveview.Color(a)).sum()) for a in range(3)]
 
 
+def test_the_predictions_box_starts_unticked(qt, window):
+	# The predictions (the 2D) start hidden, the reprojections and lines shown; --predictions ticks the box
+	win = window.win
+	window.Result(9)
+	assert not win.checks["p"].isChecked() and win.checks["r"].isChecked() and win.checks["l"].isChecked()
+	args = view_args(name(), "--gui", "qt", "--predictions")
+	viewer = liveview.Viewer(args)
+	shown = qt.liveviewqt.Window(viewer, args)
+	try:
+		assert viewer.show2d and shown.checks["p"].isChecked() and shown.checks["r"].isChecked()
+	finally:
+		shown.close()
+		viewer.Close()
+
+
 def test_each_result_is_shown_at_the_windows_own_size(qt, window):
 	win, viewer = window.win, window.viewer
 	window.Result(9)
@@ -184,13 +199,14 @@ def test_the_keys_are_luc3ds(qt, window):
 	press(Qt.Key_Backslash)
 	press(Qt.Key_G)
 	assert viewer.Shown() == [0, 1, 2] and win.grid.isChecked()
-	# The panel's buttons do what the keys do
+	# The panel's buttons do what the keys do; the predictions' starts unticked
+	assert not viewer.show2d and not win.checks["p"].isChecked()
 	win.checks["p"].click()
-	assert not viewer.show2d and not win.checks["p"].isChecked()
-	press(Qt.Key_D) # d too
 	assert viewer.show2d and win.checks["p"].isChecked()
-	press(Qt.Key_P) # LUC3D's p
+	press(Qt.Key_D) # d too
 	assert not viewer.show2d and not win.checks["p"].isChecked()
+	press(Qt.Key_P) # LUC3D's p
+	assert viewer.show2d and win.checks["p"].isChecked()
 	win.single.click()
 	assert viewer.Shown() == [2] # the camera last shown alone
 	win.grid.click()
@@ -497,3 +513,45 @@ def test_the_cameras_trails_length_and_shade_from_the_panel(qt, window):
 	viewer.cameraTrails.seconds = 0.3
 	win.Sync()
 	assert length.currentText() == "0.3 s"
+
+
+def test_the_audio_section_under_the_view(qt, window, tmp_path):
+	# u (or its box, off at first) shows the audio section under the view, as wide as it, from the recording's
+	# audio folder (the one the cameras' feeds say); the view gives it the room. Its picture is drawn by its own
+	# thread and only shown here
+	from test_liveaudio import Recorder, tone
+	QTest = qt.QtTest.QTest
+	win, viewer = window.win, window.viewer
+	window.Result(9)
+	box = win.checks["u"]
+	assert not viewer.showAudio and not box.isChecked() and win.audioView.isHidden()
+	at = {key: b.geometry() for key, b in win.checks.items()}
+	assert at["u"].y() > at["t"].y() and at["u"].x() == at["t"].x() # under t
+	height = win.picture.height()
+	rec = Recorder(str(window.recording / "audio" / "ch1" / "audio_1.wav"))
+	rec.Write(tone(0.3, 50, 0.1))
+	QTest.keyClick(win.picture, "u")
+	qt.app.processEvents()
+	assert viewer.showAudio and box.isChecked() and not win.audioView.isHidden() and viewer.audio.Running()
+	assert viewer.AudioFolder() == str(window.recording / "audio")
+	deadline = time.monotonic() + 10
+	while time.monotonic() < deadline and "ch1" not in viewer.audio.channels:
+		time.sleep(0.02)
+	for _ in range(5): # its height for one channel, then shown again at it
+		win.ShowAudio()
+		qt.app.processEvents()
+		time.sleep(0.06)
+	win.ShowAudio()
+	assert win.audioView.height() == viewer.audio.Height(1)
+	assert win.picture.height() == height - win.audioView.height() # the view gave it the room
+	shown = win.audioView.pixmap()
+	assert shown is not None and (shown.width(), shown.height()) == (win.audioView.width(), win.audioView.height())
+	assert win.audioView.width() == win.picture.width()
+	assert viewer.audioShowMs
+	window.Result(10) # the view, at its new size
+	w, h = win.picture.Pixels()
+	assert win.picture.image.shape == (h, w, 3)
+	box.click() # off: hidden, its thread stopped, the view as tall as before
+	qt.app.processEvents()
+	assert not viewer.showAudio and win.audioView.isHidden() and not viewer.audio.Running()
+	assert win.picture.height() == height
